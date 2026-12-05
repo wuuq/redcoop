@@ -6,6 +6,7 @@ pub mod proton;
 pub mod runtime;
 pub mod scripthook;
 pub mod story_catalog;
+pub mod win_io;
 pub mod world_sync;
 
 #[cfg(target_os = "windows")]
@@ -32,26 +33,26 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "windows")]
 static MODULE_HANDLE: AtomicUsize = AtomicUsize::new(0);
 #[cfg(target_os = "windows")]
-static KEY_QUEUE: Mutex<VecDeque<(u32, bool)>> = Mutex::new(VecDeque::new());
+static KEY_QUEUE: Mutex<VecDeque<(u32, u8, bool)>> = Mutex::new(VecDeque::new());
 
 #[cfg(target_os = "windows")]
 extern "C" fn on_keyboard(
     key: u32,
     _repeats: u16,
-    _scan_code: u8,
+    scan_code: u8,
     _is_extended: i32,
     _is_with_alt: i32,
     was_down_before: i32,
     is_up_now: i32,
 ) {
     let is_up = is_up_now != 0;
-    // Ignore auto-repeat press events unless editing text or scrolling Up/Down/Backspace
+    // Ignore auto-repeat press events unless scrolling Up/Down or holding Backspace
     if !is_up && was_down_before != 0 && key != menu::VK_BACK && key != menu::VK_UP && key != menu::VK_DOWN {
         return;
     }
     if let Ok(mut q) = KEY_QUEUE.lock() {
         if q.len() < 64 {
-            q.push_back((key, is_up));
+            q.push_back((key, scan_code, is_up));
         }
     }
 }
@@ -68,13 +69,13 @@ extern "C" fn script_main() {
         let dt = now.duration_since(last_frame).as_secs_f32().clamp(0.001, 0.2);
         last_frame = now;
 
-        let pending_keys: Vec<(u32, bool)> = if let Ok(mut q) = KEY_QUEUE.lock() {
+        let pending_keys: Vec<(u32, u8, bool)> = if let Ok(mut q) = KEY_QUEUE.lock() {
             q.drain(..).collect()
         } else {
             Vec::new()
         };
-        for (vk, is_up) in pending_keys {
-            ui.on_key(vk, is_up, &mut rt);
+        for (vk, scan_code, is_up) in pending_keys {
+            ui.on_key_event(vk, scan_code, is_up, &mut rt);
         }
 
         rt.tick_frame(dt);
@@ -129,7 +130,7 @@ pub extern "C" fn redcoop_abi_version() -> u32 {
 mod tests {
     use super::*;
     use crate::config::ModConfig;
-    use crate::menu::{InGameMenu, MenuPage, VK_DOWN, VK_F7, VK_RETURN, VK_RIGHT};
+    use crate::menu::{InGameMenu, MenuMode, MenuPage, VK_DOWN, VK_F7, VK_RETURN, VK_RIGHT};
     use crate::runtime::RedCoopRuntime;
 
     #[test]
@@ -167,13 +168,18 @@ mod tests {
         assert!(ui.is_startup_popup_visible());
         assert!(!ui.open);
 
-        // Press F7 -> opens menu & dismisses startup popup
+        // Press F7 -> opens menu & dismisses startup popup (starts in Host mode)
         ui.on_key(VK_F7, false, &mut rt);
         assert!(ui.open);
         assert!(!ui.is_startup_popup_visible());
+        assert_eq!(ui.mode, MenuMode::Host);
 
-        // Navigate down 6 times to "Story Sync Settings" and press Enter
-        for _ in 0..6 {
+        // Press Right on row 0 ("Mode") -> switches to Join mode
+        ui.on_key(VK_RIGHT, false, &mut rt);
+        assert_eq!(ui.mode, MenuMode::Join);
+
+        // Navigate down 7 times in Join mode to "Story Sync Settings" and press Enter
+        for _ in 0..7 {
             ui.on_key(VK_DOWN, false, &mut rt);
         }
         ui.on_key(VK_RETURN, false, &mut rt);

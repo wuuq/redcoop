@@ -13,7 +13,7 @@ use redcoop_sync::{
 };
 use std::collections::{HashMap, HashSet};
 use std::io;
-use std::net::{SocketAddr, UdpSocket};
+use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,6 +61,7 @@ pub struct RedCoopRuntime {
     config_path: PathBuf,
     local_server_stop: Option<Arc<AtomicBool>>,
     local_server_thread: Option<JoinHandle<()>>,
+    host_port: u16,
     socket: Option<UdpSocket>,
     server_addr: Option<SocketAddr>,
     link: ReliableLink,
@@ -126,6 +127,7 @@ impl RedCoopRuntime {
             config_path: PathBuf::from("RedCoop.toml"),
             local_server_stop: None,
             local_server_thread: None,
+            host_port: DEFAULT_PORT,
             socket: None,
             server_addr: None,
             link: ReliableLink::default(),
@@ -207,18 +209,19 @@ impl RedCoopRuntime {
         self.local_server_stop.is_some()
     }
 
+    pub fn host_port(&self) -> u16 {
+        self.host_port
+    }
+
+    pub fn set_host_port(&mut self, port: u16) {
+        self.host_port = port;
+    }
+
     pub fn start_local_server_and_connect(&mut self) -> io::Result<SocketAddr> {
         if self.is_hosting_local_server() {
             self.stop_local_server();
         }
-        let port = self
-            .config
-            .server_addr
-            .rsplit(':')
-            .next()
-            .and_then(|p| p.parse::<u16>().ok())
-            .unwrap_or(DEFAULT_PORT);
-
+        let port = self.host_port;
         let bind_addr = format!("0.0.0.0:{port}");
         let srv_cfg = SessionConfig {
             strict_dialogue_lockstep: self.config.strict_dialogue_lockstep,
@@ -245,9 +248,11 @@ impl RedCoopRuntime {
 
         self.local_server_stop = Some(stop);
         self.local_server_thread = Some(handle);
-        self.config.server_addr = format!("127.0.0.1:{}", bound_addr.port());
-        self.save_config();
-        let _ = self.connect();
+        self.host_port = bound_addr.port();
+        let local_target: SocketAddr = format!("127.0.0.1:{}", bound_addr.port())
+            .parse()
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("{e}")))?;
+        let _ = self.connect_to_addr(local_target);
         proton::log_line(
             &self.config.log_file,
             &format!("Started embedded host server on UDP {bound_addr}"),
@@ -265,9 +270,30 @@ impl RedCoopRuntime {
     }
 
     pub fn connect(&mut self) -> io::Result<()> {
-        let addr: SocketAddr = self.config.server_addr.parse().map_err(|e| {
-            io::Error::new(io::ErrorKind::InvalidInput, format!("Invalid server_addr: {e}"))
-        })?;
+        let normalized = crate::win_io::normalize_host_addr(&self.config.server_addr, DEFAULT_PORT);
+        if normalized.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Server address is empty",
+            ));
+        }
+        let addr = normalized
+            .parse::<SocketAddr>()
+            .or_else(|_| {
+                normalized
+                    .to_socket_addrs()?
+                    .find(|a| a.is_ipv4())
+                    .ok_or_else(|| {
+                        io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            format!("Could not resolve host address: {normalized}"),
+                        )
+                    })
+            })?;
+        self.connect_to_addr(addr)
+    }
+
+    fn connect_to_addr(&mut self, addr: SocketAddr) -> io::Result<()> {
         let sock = UdpSocket::bind("0.0.0.0:0")?;
         sock.set_nonblocking(true)?;
         self.socket = Some(sock);

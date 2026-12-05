@@ -167,6 +167,7 @@ pub const H_BG_SET_TEXT_SCALE: u64 = 0xA1253A3C870B6843;
 pub const H_BG_SET_TEXT_COLOR: u64 = 0x16FA5CE47F184F1E;
 pub const H_BG_DISPLAY_TEXT: u64 = 0x16794E044C9EFB58;
 pub const H_DISABLE_CONTROL_ACTION: u64 = 0xFE99B66D079CF6BC;
+pub const H_DISABLE_ALL_CONTROL_ACTIONS: u64 = 0x5F4B6931816E599B;
 
 pub fn player_id() -> i32 {
     invoke_i32(H_PLAYER_ID, &[])
@@ -903,4 +904,8 @@ pub fn disable_control_action(input_group: i32, control: u32) {
         H_DISABLE_CONTROL_ACTION,
         &[arg_i32(input_group), arg_u32(control), arg_bool(true)],
     );
+}
+
+pub fn disable_all_control_actions(input_group: i32) {
+    invoke_void(H_DISABLE_ALL_CONTROL_ACTIONS, &[arg_i32(input_group)]);
 }
