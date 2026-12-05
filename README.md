@@ -1,15 +1,21 @@
-
-<p align="center">
-  <img src="packaging/appimage/redcoop.svg" width="300" alt="Logo">
-</p>
-
-# RedCoop
+## RedCoop
 
 This mod allows people to play RDR2 Story Mode together through a direct UDP connection.
 
-- It uses a single host who runs the missions and world state.
-- Guests get nearby mission NPCs, enemies, horses, wagons, etc. from the host.
-- Player movement, aiming, mounts, firing, time, weather and such are synced to a shared session clock.
+<table>
+  <tr>
+    <td align="center" valign="middle">
+      <img src="packaging/appimage/redcoop.svg" width="150" alt="RedCoop logo" />
+    </td>
+    <td valign="middle">
+      <ul>
+        <li>It uses a single host who runs the missions and world state.</li>
+        <li>Guests get nearby mission NPCs, enemies, horses, wagons, etc. from the host.</li>
+        <li>Player movement, aiming, mounts, firing, time, weather and such are synced to a shared session clock.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
 ## Installation
 
