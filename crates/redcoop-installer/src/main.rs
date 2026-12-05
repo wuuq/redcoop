@@ -5,6 +5,7 @@ mod detect;
 mod install;
 mod payload;
 mod ui_slint;
+mod updater;
 
 use clap::Parser;
 use detect::detect_installations;
@@ -57,10 +58,74 @@ struct Cli {
     /// Verify embedded payload integrity and exit
     #[arg(long)]
     verify_payload: bool,
+
+    /// Check GitHub Releases for a newer RedCoop version
+    #[arg(long)]
+    check_update: bool,
+
+    /// Download and apply the latest RedCoop update (mod + installer)
+    #[arg(long)]
+    update: bool,
 }
 
 fn main() {
+    updater::cleanup_old_binary();
     let cli = Cli::parse();
+
+    if cli.check_update {
+        match updater::check_for_updates() {
+            Ok(updater::UpdateCheckResult::UpToDate { current, latest }) => {
+                println!("RedCoop v{current} is up to date (latest: v{latest}).");
+            }
+            Ok(updater::UpdateCheckResult::UpdateAvailable { current, release }) => {
+                println!(
+                    "Update available: v{current} -> v{} ({})",
+                    release.version, release.html_url
+                );
+            }
+            Ok(updater::UpdateCheckResult::NoReleasesPublished) => {
+                println!("No GitHub releases published yet (current: v{}).", updater::CURRENT_VERSION);
+            }
+            Err(e) => {
+                eprintln!("[ERROR] Update check failed: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
+    if cli.update {
+        match updater::check_for_updates() {
+            Ok(updater::UpdateCheckResult::UpToDate { current, .. }) => {
+                println!("RedCoop v{current} is already up to date.");
+            }
+            Ok(updater::UpdateCheckResult::NoReleasesPublished) => {
+                println!("No GitHub releases published yet.");
+            }
+            Ok(updater::UpdateCheckResult::UpdateAvailable { release, .. }) => {
+                let gdir = cli
+                    .path
+                    .or_else(|| detect_installations().into_iter().next().map(|d| d.game_dir));
+                match updater::apply_update(&release, gdir.as_deref(), |msg| println!("{msg}")) {
+                    Ok(rep) => {
+                        for l in &rep.logs {
+                            println!("[OK] {l}");
+                        }
+                        println!("Updated RedCoop to v{}.", release.version);
+                    }
+                    Err(e) => {
+                        eprintln!("[ERROR] Update failed: {e}");
+                        std::process::exit(1);
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("[ERROR] Update check failed: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
 
     if cli.verify_payload {
         let asi = payload::decompress_asi().expect("decompress embedded RedCoop.asi");

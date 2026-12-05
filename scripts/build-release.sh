@@ -44,6 +44,8 @@ ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 appimagetool --no-appstream "$APPDIR" "$D
 chmod +x "$DIST_DIR/RedCoop-Installer-x86_64.AppImage.tmp"
 mv -f "$DIST_DIR/RedCoop-Installer-x86_64.AppImage.tmp" "$DIST_DIR/RedCoop-Installer-x86_64.AppImage"
 
+(cd "$DIST_DIR" && sha256sum RedCoop.asi RedCoop-Installer-x86_64.AppImage RedCoop-Installer-x86_64.exe > SHA256SUMS.txt)
+
 echo ""
 echo "=== Build Complete! Release artifacts in $DIST_DIR ==="
-ls -lh "$DIST_DIR/RedCoop-Installer-x86_64.AppImage" "$DIST_DIR/RedCoop-Installer-x86_64.exe" "$DIST_DIR/RedCoop.asi"
+ls -lh "$DIST_DIR/RedCoop-Installer-x86_64.AppImage" "$DIST_DIR/RedCoop-Installer-x86_64.exe" "$DIST_DIR/RedCoop.asi" "$DIST_DIR/SHA256SUMS.txt"

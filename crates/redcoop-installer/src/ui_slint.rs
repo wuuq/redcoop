@@ -1,10 +1,12 @@
 use crate::deps;
 use crate::detect::{DetectedInstall, detect_installations, inspect_install};
 use crate::install::{InstallRequest, perform_install, perform_uninstall};
+use crate::updater::{self, ReleaseInfo, UpdateCheckResult};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 slint::include_modules!();
 
@@ -16,6 +18,7 @@ pub fn run_slint_gui() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_configure_proton(cfg!(target_os = "linux"));
 
     let detected_state: Rc<RefCell<Vec<DetectedInstall>>> = Rc::new(RefCell::new(Vec::new()));
+    let pending_release: Arc<Mutex<Option<ReleaseInfo>>> = Arc::new(Mutex::new(None));
 
     let apply_status = |w: &InstallerWindow, st: &DetectedInstall| {
         w.set_has_rdr2_exe(st.has_rdr2_exe);
@@ -401,6 +404,160 @@ pub fn run_slint_gui() -> Result<(), Box<dyn std::error::Error>> {
                     w.set_show_details(true);
                 }
             }
+        });
+    }
+
+    // Spawn helper for checking GitHub Releases in a background thread (never blocks UI)
+    let spawn_update_check = {
+        let weak = ui.as_weak();
+        let rel_store = Arc::clone(&pending_release);
+        move |silent_if_current: bool| {
+            if let Some(w) = weak.upgrade() {
+                w.set_update_checking(true);
+                if !silent_if_current {
+                    w.set_status_summary(SharedString::from("Checking GitHub for updates…"));
+                }
+            }
+            let weak_bg = weak.clone();
+            let rel_bg = Arc::clone(&rel_store);
+            std::thread::spawn(move || {
+                let res = updater::check_for_updates();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(w) = weak_bg.upgrade() else { return };
+                    w.set_update_checking(false);
+                    match res {
+                        Ok(UpdateCheckResult::UpdateAvailable { release, .. }) => {
+                            let ver = release.version.clone();
+                            if let Ok(mut guard) = rel_bg.lock() {
+                                *guard = Some(release);
+                            }
+                            w.set_update_latest_version(SharedString::from(&ver));
+                            w.set_update_available(true);
+                            w.set_status_summary(SharedString::from(format!(
+                                "RedCoop v{ver} is available — click Update Now."
+                            )));
+                        }
+                        Ok(UpdateCheckResult::UpToDate { current, .. }) => {
+                            w.set_update_available(false);
+                            if !silent_if_current {
+                                w.set_status_summary(SharedString::from(format!(
+                                    "RedCoop v{current} is up to date."
+                                )));
+                            }
+                        }
+                        Ok(UpdateCheckResult::NoReleasesPublished) => {
+                            w.set_update_available(false);
+                            if !silent_if_current {
+                                w.set_status_summary(SharedString::from(
+                                    "No GitHub releases published yet.",
+                                ));
+                            }
+                        }
+                        Err(e) => {
+                            if !silent_if_current {
+                                w.set_status_summary(SharedString::from(format!(
+                                    "Update check failed: {e}"
+                                )));
+                                w.set_log_text(SharedString::from(format!("Update check error: {e}")));
+                                w.set_show_details(true);
+                            }
+                        }
+                    }
+                });
+            });
+        }
+    };
+
+    // Automatic silent check on launch
+    spawn_update_check(true);
+
+    // Manual "Check Updates" button
+    {
+        let trigger = spawn_update_check.clone();
+        ui.on_check_updates_clicked(move || {
+            trigger(false);
+        });
+    }
+
+    // "Update Now" button — downloads, verifies SHA-256, updates RedCoop.asi + self-updates installer
+    {
+        let weak = ui.as_weak();
+        let rel_store = Arc::clone(&pending_release);
+        ui.on_apply_update_clicked(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let release = rel_store.lock().ok().and_then(|g| g.clone());
+            let Some(release) = release else {
+                w.set_status_summary(SharedString::from("No update metadata loaded — click Check Updates."));
+                return;
+            };
+            let gdir_str = w.get_game_dir().to_string();
+            let game_dir = if gdir_str.trim().is_empty() {
+                None
+            } else {
+                Some(PathBuf::from(gdir_str.trim()))
+            };
+
+            w.set_update_applying(true);
+            w.set_status_summary(SharedString::from(format!(
+                "Updating to v{}…",
+                release.version
+            )));
+
+            let weak_bg = weak.clone();
+            std::thread::spawn(move || {
+                let weak_prog = weak_bg.clone();
+                let res = updater::apply_update(&release, game_dir.as_deref(), |msg| {
+                    let msg_owned = msg.to_string();
+                    let wp = weak_prog.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = wp.upgrade() {
+                            w.set_status_summary(SharedString::from(msg_owned));
+                        }
+                    });
+                });
+
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(w) = weak_bg.upgrade() else { return };
+                    w.set_update_applying(false);
+                    match res {
+                        Ok(rep) => {
+                            w.set_log_text(SharedString::from(rep.logs.join("\n")));
+                            if rep.updated_asi {
+                                if let Some(gdir) = &game_dir {
+                                    let pfx_str = w.get_proton_prefix().to_string();
+                                    let pfx = if pfx_str.trim().is_empty() {
+                                        None
+                                    } else {
+                                        Some(PathBuf::from(pfx_str.trim()))
+                                    };
+                                    let st = inspect_install(gdir, "Selected", pfx);
+                                    apply_status(&w, &st);
+                                }
+                            }
+                            if let Some(relaunch) = rep.relaunch_path {
+                                w.set_status_summary(SharedString::from(format!(
+                                    "Updated to v{} — relaunching…",
+                                    release.version
+                                )));
+                                if updater::relaunch_updated_binary(&relaunch).is_ok() {
+                                    let _ = slint::quit_event_loop();
+                                    return;
+                                }
+                            }
+                            w.set_update_available(false);
+                            w.set_status_summary(SharedString::from(format!(
+                                "Updated RedCoop to v{}!",
+                                release.version
+                            )));
+                        }
+                        Err(e) => {
+                            w.set_status_summary(SharedString::from(format!("Update failed: {e}")));
+                            w.set_log_text(SharedString::from(format!("Update error: {e}")));
+                            w.set_show_details(true);
+                        }
+                    }
+                });
+            });
         });
     }
 

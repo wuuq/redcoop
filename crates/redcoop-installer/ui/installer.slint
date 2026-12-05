@@ -193,6 +193,12 @@ export component InstallerWindow inherits Window {
     in-out property <string> app-version: "0.1.0";
     in-out property <bool> show-proton-fields: true;
 
+    // Built-in updater state
+    in-out property <bool> update-checking: false;
+    in-out property <bool> update-available: false;
+    in-out property <bool> update-applying: false;
+    in-out property <string> update-latest-version: "";
+
     // Detection & paths
     in-out property <[string]> detected-installs: [];
     in-out property <int> selected-install-idx: 0;
@@ -222,6 +228,8 @@ export component InstallerWindow inherits Window {
     callback open-scripthook-download();
     callback import-scripthook-zip();
     callback download-asi-loader();
+    callback check-updates-clicked();
+    callback apply-update-clicked();
 
     VerticalLayout {
         width: 100%;
@@ -258,12 +266,27 @@ export component InstallerWindow inherits Window {
                     }
                 }
 
-                Text {
-                    text: "v" + app-version;
-                    color: Palette.foreground;
-                    opacity: 0.55;
-                    font-size: 12px;
-                    vertical-alignment: center;
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+
+                    Text {
+                        text: "v" + app-version;
+                        color: Palette.foreground;
+                        opacity: 0.55;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            height: 28px;
+                            text: update-checking ? "Checking…" : "Check Updates";
+                            enabled: !update-checking && !update-applying;
+                            clicked => { root.check-updates-clicked(); }
+                        }
+                    }
                 }
             }
         }
@@ -280,6 +303,26 @@ export component InstallerWindow inherits Window {
                 padding: 20px;
                 spacing: 16px;
                 alignment: start;
+
+                if update-available : SettingGroup {
+                    heading: "Update Available";
+
+                    InfoRow {
+                        title: "RedCoop v" + update-latest-version;
+                        detail: "Updates both this installer and RedCoop.asi in your game folder";
+                        emphasized: true;
+                        status-text: update-applying ? "Updating…" : "New";
+                        show-divider: false;
+
+                        Button {
+                            height: 28px;
+                            text: update-applying ? "Updating…" : "Update Now";
+                            primary: true;
+                            enabled: !update-applying;
+                            clicked => { root.apply-update-clicked(); }
+                        }
+                    }
+                }
 
                 SettingGroup {
                     heading: "Game Directory";

@@ -193,24 +193,46 @@ fn find_eocd(data: &[u8]) -> Option<usize> {
     }
 }
 
-fn http_get_bytes_with_referer(url: &str, referer: Option<&str>) -> io::Result<Vec<u8>> {
+pub(crate) fn http_get_bytes_with_referer(url: &str, referer: Option<&str>) -> io::Result<Vec<u8>> {
+    http_get_bytes_with_headers(url, referer, &[])
+}
+
+pub(crate) fn http_get_bytes_with_headers(
+    url: &str,
+    referer: Option<&str>,
+    extra_headers: &[(&str, &str)],
+) -> io::Result<Vec<u8>> {
     #[cfg(target_os = "windows")]
     let curl_bin = "curl.exe";
     #[cfg(not(target_os = "windows"))]
     let curl_bin = "curl";
 
     let mut cmd = Command::new(curl_bin);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let user_agent = if referer.is_some() {
+        "Mozilla/5.0 (X11; Linux x86_64)"
+    } else {
+        concat!("RedCoop-Installer/", env!("CARGO_PKG_VERSION"))
+    };
     cmd.args([
         "-fsSL",
         "--connect-timeout",
         "10",
         "--max-time",
-        "45",
+        "90",
         "-A",
-        "Mozilla/5.0 (X11; Linux x86_64)",
+        user_agent,
     ]);
     if let Some(r) = referer {
         cmd.args(["-e", r]);
+    }
+    for (k, v) in extra_headers {
+        cmd.args(["-H", &format!("{k}: {v}")]);
     }
     cmd.arg(url);
 
