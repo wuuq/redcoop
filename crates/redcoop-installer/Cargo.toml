@@ -1,0 +1,21 @@
+[package]
+name = "redcoop-installer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "redcoop-installer"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+serde = { workspace = true }
+flate2 = { workspace = true }
+sha2 = { workspace = true }
+slint = { version = "1", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-software", "renderer-femtovg"] }
+
+[build-dependencies]
+flate2 = { workspace = true }
+slint-build = "1"

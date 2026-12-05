@@ -1,0 +1,9 @@
+[package]
+name = "redcoop-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+redcoop-protocol = { workspace = true }
+serde = { workspace = true }

@@ -1,0 +1,20 @@
+[package]
+name = "redcoop-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "redcoop-server"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap"]
+
+[dependencies]
+redcoop-protocol = { workspace = true }
+redcoop-sync = { workspace = true }
+clap = { workspace = true, optional = true }
+serde_json = { workspace = true }

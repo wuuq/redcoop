@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=RedCoop Installer
+Comment=Install RedCoop Full Story Multiplayer Mod for Red Dead Redemption 2
+Exec=redcoop-installer
+Icon=redcoop
+Categories=Game;
+Terminal=false
+StartupNotify=true

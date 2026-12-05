@@ -1,0 +1,510 @@
+import { Button, ComboBox, LineEdit, Palette, ScrollView, Switch } from "std-widgets.slint";
+
+component Hairline inherits Rectangle {
+    height: 1px;
+    background: Palette.border;
+    opacity: 0.6;
+}
+
+component SettingGroup inherits VerticalLayout {
+    in property <string> heading;
+    spacing: 8px;
+
+    if heading != "" : Text {
+        text: heading;
+        color: Palette.foreground;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    Rectangle {
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Palette.border;
+        background: Palette.alternate-background;
+        clip: true;
+
+        VerticalLayout {
+            @children
+        }
+    }
+}
+
+component SettingRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle: "";
+    in property <bool> show-divider: true;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 16px;
+        alignment: space-between;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.title;
+                color: Palette.foreground;
+                font-size: 13px;
+                font-weight: 500;
+                wrap: word-wrap;
+            }
+
+            if subtitle != "" : Text {
+                text: root.subtitle;
+                color: Palette.foreground;
+                opacity: 0.65;
+                font-size: 11.5px;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                @children
+            }
+        }
+    }
+
+    if show-divider : Hairline {}
+}
+
+component FieldRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle: "";
+    in property <bool> show-divider: true;
+
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 11px;
+        spacing: 7px;
+
+        VerticalLayout {
+            spacing: 2px;
+
+            Text {
+                text: root.title;
+                color: Palette.foreground;
+                font-size: 13px;
+                font-weight: 500;
+                wrap: word-wrap;
+            }
+
+            if subtitle != "" : Text {
+                text: root.subtitle;
+                color: Palette.foreground;
+                opacity: 0.65;
+                font-size: 11.5px;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: stretch;
+            @children
+        }
+    }
+
+    if show-divider : Hairline {}
+}
+
+component InfoRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> detail;
+    in property <string> status-text;
+    in property <bool> emphasized: false;
+    in property <bool> show-divider: true;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        spacing: 12px;
+        alignment: space-between;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+
+            Text {
+                text: root.title;
+                color: Palette.foreground;
+                font-size: 13px;
+                font-weight: 500;
+                wrap: word-wrap;
+            }
+
+            if detail != "" : Text {
+                text: root.detail;
+                color: Palette.foreground;
+                opacity: 0.6;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                @children
+                Text {
+                    text: root.status-text;
+                    color: Palette.foreground;
+                    opacity: emphasized ? 0.94 : 0.62;
+                    font-size: 12px;
+                    font-weight: emphasized ? 600 : 400;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    if show-divider : Hairline {}
+}
+
+export component InstallerWindow inherits Window {
+    title: "RedCoop Setup";
+    icon: @image-url("../../../packaging/appimage/redcoop.svg");
+    preferred-width: 660px;
+    preferred-height: 600px;
+    min-width: 500px;
+    min-height: 440px;
+    background: Palette.background;
+
+    in-out property <bool> show-details: false;
+
+    // Environment metadata
+    in-out property <string> app-version: "0.1.0";
+    in-out property <bool> show-proton-fields: true;
+
+    // Detection & paths
+    in-out property <[string]> detected-installs: [];
+    in-out property <int> selected-install-idx: 0;
+    in-out property <string> game-dir: "";
+    in-out property <string> proton-prefix: "";
+    in-out property <bool> configure-proton: true;
+
+    // Prerequisite status
+    in-out property <bool> has-rdr2-exe: false;
+    in-out property <bool> has-scripthook: false;
+    in-out property <bool> has-asi-loader: false;
+    in-out property <bool> has-redcoop: false;
+    in-out property <bool> has-proton-overrides: false;
+
+    // Footer status & expandable output details
+    in-out property <string> status-summary: "Ready to install.";
+    in-out property <string> log-text: "";
+
+    // Callbacks
+    callback rescan-clicked();
+    callback install-selected(int);
+    callback browse-game-dir();
+    callback browse-proton-prefix();
+    callback verify-clicked();
+    callback install-clicked();
+    callback uninstall-clicked();
+    callback open-scripthook-download();
+    callback import-scripthook-zip();
+    callback download-asi-loader();
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+
+        // Compact Top Header Bar
+        Rectangle {
+            height: 54px;
+            background: Palette.alternate-background;
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 12px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    Image {
+                        source: @image-url("../../../packaging/appimage/redcoop.svg");
+                        width: 24px;
+                        height: 24px;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    Text {
+                        text: "RedCoop Setup";
+                        color: Palette.foreground;
+                        font-size: 16px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: "v" + app-version;
+                    color: Palette.foreground;
+                    opacity: 0.55;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        Hairline {}
+
+        // Scrollable Main Content
+        scroll := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: content-col.preferred-height;
+
+            content-col := VerticalLayout {
+                width: scroll.visible-width;
+                padding: 20px;
+                spacing: 16px;
+                alignment: start;
+
+                SettingGroup {
+                    heading: "Game Directory";
+
+                    FieldRow {
+                        title: "Detected installs";
+                        subtitle: "Steam, Rockstar, Epic, Lutris, and Heroic libraries";
+
+                        ComboBox {
+                            height: 32px;
+                            horizontal-stretch: 1;
+                            model: detected-installs;
+                            current-index <=> selected-install-idx;
+                            selected => { root.install-selected(self.current-index); }
+                        }
+                        Button {
+                            height: 32px;
+                            text: "Rescan";
+                            clicked => { root.rescan-clicked(); }
+                        }
+                    }
+
+                    FieldRow {
+                        title: "Install folder";
+                        subtitle: "Directory containing RDR2.exe";
+                        show-divider: show-proton-fields;
+
+                        LineEdit {
+                            height: 32px;
+                            horizontal-stretch: 1;
+                            text <=> game-dir;
+                            placeholder-text: "Select Red Dead Redemption 2 folder";
+                        }
+                        Button {
+                            height: 32px;
+                            text: "Browse…";
+                            clicked => { root.browse-game-dir(); }
+                        }
+                    }
+
+                    if show-proton-fields : FieldRow {
+                        title: "Wine / Proton prefix";
+                        subtitle: "Auto-detected for Steam, Heroic, and Lutris (optional)";
+
+                        LineEdit {
+                            height: 32px;
+                            horizontal-stretch: 1;
+                            text <=> proton-prefix;
+                            placeholder-text: "Optional (or set WINEDLLOVERRIDES in your launcher)";
+                        }
+                        Button {
+                            height: 32px;
+                            text: "Browse…";
+                            clicked => { root.browse-proton-prefix(); }
+                        }
+                    }
+
+                    if show-proton-fields : SettingRow {
+                        title: "Configure Wine DLL overrides";
+                        subtitle: "Patch user.reg for dinput8, version, and ScriptHookRDR2";
+                        show-divider: false;
+
+                        Switch {
+                            checked <=> configure-proton;
+                        }
+                    }
+                }
+
+                SettingGroup {
+                    heading: "Folder Status";
+
+                    InfoRow {
+                        title: "Red Dead Redemption 2";
+                        detail: "RDR2.exe";
+                        emphasized: has-rdr2-exe;
+                        status-text: has-rdr2-exe ? "Detected" : "Not found";
+                    }
+                    InfoRow {
+                        title: "ScriptHookRDR2";
+                        detail: "ScriptHookRDR2.dll (auto-downloaded & SHA-256 verified on Install)";
+                        emphasized: has-scripthook;
+                        status-text: has-scripthook ? "Present" : "Missing";
+
+                        if !has-scripthook : Button {
+                            height: 28px;
+                            text: "Download";
+                            clicked => { root.open-scripthook-download(); }
+                        }
+                        if !has-scripthook : Button {
+                            height: 28px;
+                            text: "Install ZIP…";
+                            clicked => { root.import-scripthook-zip(); }
+                        }
+                    }
+                    InfoRow {
+                        title: "ASI Loader";
+                        detail: "dinput8.dll or version.dll (auto-downloaded on Install)";
+                        emphasized: has-asi-loader;
+                        status-text: has-asi-loader ? "Present" : "Missing";
+
+                        if !has-asi-loader : Button {
+                            height: 28px;
+                            text: "Download";
+                            clicked => { root.download-asi-loader(); }
+                        }
+                    }
+                    InfoRow {
+                        title: "RedCoop Plugin";
+                        detail: "RedCoop.asi";
+                        emphasized: has-redcoop;
+                        status-text: has-redcoop ? "Installed" : "Not installed";
+                        show-divider: show-proton-fields && proton-prefix != "";
+                    }
+                    if show-proton-fields && proton-prefix != "" : InfoRow {
+                        title: "Proton DLL Overrides";
+                        detail: "user.reg [Software\\Wine\\DllOverrides]";
+                        emphasized: has-proton-overrides;
+                        status-text: has-proton-overrides ? "Configured" : "Not configured";
+                        show-divider: false;
+                    }
+                }
+
+                SettingGroup {
+                    heading: "In-Game Controls";
+
+                    InfoRow {
+                        title: "Open RedCoop menu";
+                        detail: "Host, connect, and adjust all multiplayer & story sync settings in-game";
+                        emphasized: true;
+                        status-text: "F7";
+                    }
+                    InfoRow {
+                        title: "Quick shortcuts";
+                        detail: "Force story/marker resync, toggle connection, or teleport to Host";
+                        emphasized: false;
+                        status-text: "F8  •  F9  •  F10";
+                        show-divider: false;
+                    }
+                }
+
+                if show-details && log-text != "" : SettingGroup {
+                    heading: "Output";
+                    VerticalLayout {
+                        padding: 12px;
+                        Text {
+                            text: log-text;
+                            color: Palette.foreground;
+                            opacity: 0.85;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Footer Action Bar
+        Hairline {}
+        Rectangle {
+            height: 52px;
+            background: Palette.alternate-background;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 10px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 10px;
+                    alignment: start;
+
+                    Text {
+                        text: status-summary;
+                        color: Palette.foreground;
+                        opacity: 0.78;
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    if log-text != "" : VerticalLayout {
+                        alignment: center;
+                        Button {
+                            height: 30px;
+                            text: show-details ? "Hide Details" : "Details";
+                            clicked => { show-details = !show-details; }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            height: 32px;
+                            text: "Verify";
+                            clicked => { root.verify-clicked(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            height: 32px;
+                            text: "Uninstall";
+                            clicked => { root.uninstall-clicked(); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            height: 32px;
+                            text: has-redcoop ? "Reinstall" : "Install";
+                            primary: true;
+                            clicked => { root.install-clicked(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

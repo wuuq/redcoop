@@ -1,0 +1,14 @@
+[package]
+name = "redcoop-asi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "redcoop_asi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+redcoop-protocol = { workspace = true }
+redcoop-sync = { workspace = true }
+redcoop-server = { path = "../redcoop-server", default-features = false }

@@ -1,0 +1,26 @@
+# RedCoop RDR2 Story Multiplayer Configuration
+# Hotkeys in-game:
+#   F7  - Toggle RedCoop Sync HUD
+#   F8  - Force Full Story/Marker Resync
+#   F9  - Connect / Disconnect
+#   F10 - Regroup / Teleport to Host
+
+[session]
+player_name = "Arthur"
+server_addr = "127.0.0.1:27777"
+password = ""
+auto_connect = false
+
+[story_sync]
+sync_markers = false
+sync_voicelines = true
+strict_dialogue_lockstep = true
+strict_cutscene_barriers = true
+
+[linux_proton]
+# Extra barrier & PLL grace window for DXVK/VKD3D shader compilation stutters
+proton_stutter_grace_ms = 900
+
+[overlay]
+hud_enabled = true
+log_file = "RedCoop.log"
