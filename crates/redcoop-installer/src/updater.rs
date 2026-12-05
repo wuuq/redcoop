@@ -419,7 +419,7 @@ pub fn parse_sha256sums(raw: &str) -> HashMap<String, String> {
 }
 
 pub fn normalize_version(v: &str) -> String {
-    v.trim().trim_start_matches(['v', 'V']).to_string()
+    v.trim().trim_start_matches(['v', 'V', '.']).to_string()
 }
 
 pub fn parse_semver(v: &str) -> Option<(u64, u64, u64)> {

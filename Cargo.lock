@@ -3402,7 +3402,7 @@ dependencies = [
 
 [[package]]
 name = "redcoop-asi"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "redcoop-protocol",
  "redcoop-server",
@@ -3411,7 +3411,7 @@ dependencies = [
 
 [[package]]
 name = "redcoop-installer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "flate2",
@@ -3423,7 +3423,7 @@ dependencies = [
 
 [[package]]
 name = "redcoop-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "crc32fast",
  "serde",
@@ -3432,7 +3432,7 @@ dependencies = [
 
 [[package]]
 name = "redcoop-server"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "redcoop-protocol",
@@ -3442,7 +3442,7 @@ dependencies = [
 
 [[package]]
 name = "redcoop-sync"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "redcoop-protocol",
  "serde",
